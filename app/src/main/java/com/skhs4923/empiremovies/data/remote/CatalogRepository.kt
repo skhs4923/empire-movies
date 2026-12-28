@@ -219,8 +219,16 @@ class CatalogRepository(
         val safeQuery = if (query.contains("collection:")) {
             "mediatype:(movies) AND $query"
         } else {
-            val clean = query.replace(Regex("[\":()]"), " ").trim()
-            "mediatype:(movies) AND collection:(feature_films OR sci_fi_horror OR film_noir OR silent_films OR animationandcartoons) AND ($clean)"
+            val stop = setOf("the", "and", "for", "with", "from", "of", "in", "on", "at", "to", "a", "an")
+            val clean = query.replace(Regex("[\":()\\[\\]\\\\]"), " ").replace(Regex("\\s+"), " ").trim()
+            val tokens = clean.lowercase().split(" ").filter { it.isNotBlank() && it !in stop }.take(6)
+            val titleClause = if (tokens.isNotEmpty()) {
+                val andExpr = tokens.joinToString(" AND ") { "title:($it)" }
+                "AND (title:(\"$clean\") OR ($andExpr))"
+            } else {
+                "AND title:(\"$clean\")"
+            }
+            "mediatype:(movies) AND collection:(feature_films OR sci_fi_horror OR film_noir OR silent_films OR animationandcartoons) $titleClause"
         }
         val encoded = URLEncoder.encode(safeQuery, "UTF-8")
         val url = "https://archive.org/advancedsearch.php?q=$encoded&fl[]=identifier&fl[]=title&fl[]=description&fl[]=year&fl[]=subject&sort[]=downloads+desc&rows=$rows&output=json"
